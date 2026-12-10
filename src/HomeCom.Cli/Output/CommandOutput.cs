@@ -22,7 +22,8 @@ internal sealed class CommandOutput(
     bool interactive,
     TextWriter stdout,
     TextWriter stderr,
-    IAnsiConsole console
+    IAnsiConsole console,
+    TimeProvider? timeProvider = null
 )
 {
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web)
@@ -39,13 +40,103 @@ internal sealed class CommandOutput(
         if (json)
             stdout.WriteLine(
                 JsonSerializer.Serialize(
-                    new { data, meta = new { observedAt = DateTimeOffset.UtcNow } },
+                    new
+                    {
+                        data,
+                        meta = new
+                        {
+                            observedAt = (timeProvider ?? TimeProvider.System).GetUtcNow(),
+                        },
+                    },
                     Wire
                 )
             );
         else
             HumanData(JsonSerializer.SerializeToElement(data, Wire));
         return 0;
+    }
+
+    internal int Aggregate<T>(
+        T data,
+        IReadOnlyList<ResourceReadResult> resources,
+        bool usable,
+        Action? human = null
+    )
+    {
+        var code = AggregateExit(resources, usable);
+        CliError? error =
+            code == 0
+                ? null
+                : new(
+                    code == 3 ? "authentication_or_permission_failure" : "read_incomplete",
+                    "No usable data or the read could not complete; inspect retained resource outcomes."
+                );
+        Written = true;
+        if (json)
+            stdout.WriteLine(
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        data,
+                        meta = new
+                        {
+                            observedAt = (timeProvider ?? TimeProvider.System).GetUtcNow(),
+                            resourcesComplete = resources.All(r => r.Outcome == "success"),
+                        },
+                        error,
+                    },
+                    Wire
+                )
+            );
+        else
+        {
+            if (human is null)
+                HumanData(JsonSerializer.SerializeToElement(data, Wire));
+            else
+                human();
+            if (resources.Any(r => r.Outcome != "success"))
+                stderr.WriteLine(
+                    "Warning: partial resource availability; inspect per-resource outcomes."
+                );
+            if (error is not null)
+                stderr.WriteLine(error.Message);
+        }
+        return code;
+    }
+
+    private static int AggregateExit(IReadOnlyList<ResourceReadResult> resources, bool usable)
+    {
+        if (
+            resources.Any(r =>
+                r.Outcome == "authentication_required"
+                || r.BatchFailure && r.Outcome == "permission_denied"
+            )
+        )
+            return 3;
+        if (resources.Any(r => r.BatchFailure))
+            return 1;
+        if (!usable && resources.Count > 0 && resources.All(r => r.Outcome == "permission_denied"))
+            return 3;
+        var commandFailures = new[]
+        {
+            "cancelled",
+            "transport_failure",
+            "timeout",
+            "upstream_failure",
+            "cloud_failure",
+            "rate_limited",
+            "invalid_response",
+            "malformed_response",
+            "missing_response",
+            "duplicate_response",
+            "unexpected_response",
+            "limit_exceeded",
+        };
+        return
+            !usable
+            || resources.Any(r => commandFailures.Contains(r.Outcome, StringComparer.Ordinal))
+            ? 1
+            : 0;
     }
 
     internal int Failure(int exitCode, CliError error)

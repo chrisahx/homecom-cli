@@ -13,6 +13,13 @@ docker run --rm --network none \
     cd "$HOME"
     test "$(/bundle/homecom --version)" = "$EXPECTED_VERSION"
     /bundle/homecom --help | grep -q devices
+    for command in energy circuits status info resources; do
+      /bundle/homecom "$command" --help > "$command-help.txt"
+      code=0
+      /bundle/homecom "$command" --json > "$command-error.json" || code=$?
+      test "$code" = 2
+    done
+    /bundle/homecom resources --device synthetic-offline --json > resources.json
     /bundle/homecom auth status --json > status.json
     grep -q "\"state\":\"signed_out\"" status.json
     code=0

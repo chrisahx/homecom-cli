@@ -21,8 +21,16 @@ using System.Net;
 using HomeCom.Core;
 
 using var http = new HttpClient(new FakeApi());
-var page = await new HomeComClient(http, new TestToken()).ListGatewaysAsync();
-return page.GetArrayLength() == 0 ? 0 : 1;
+var client = new HomeComClient(http, new TestToken());
+var page = await client.ListGatewaysAsync();
+ResourceSnapshot bulk = await client.ReadBulkAsync("synthetic", ["/system/info"]);
+CircuitDiscoveryResult circuits = await client.DiscoverCircuitsAsync("synthetic");
+HomeComStatus status = await client.ReadStatusAsync("synthetic");
+ResourceSnapshot info = await client.ReadInfoAsync("synthetic");
+EnergyResult energy = await client.ReadEnergyAsync("synthetic", EnergyPeriod.Create(date: "2026-12-09"));
+return page.GetArrayLength() == 0 && bulk.Resources.Count == 1 && circuits.Circuits.Count == 0
+    && status.Snapshot.Resources.Count > 0 && info.Resources.Count == 2 && energy.Series.Count > 0
+    && HomeComClient.ResourceCatalogue.Count > 0 ? 0 : 1;
 
 sealed class TestToken : IHomeComTokenProvider
 {
@@ -36,7 +44,7 @@ sealed class FakeApi : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        if (request.RequestUri?.AbsolutePath != "/pointt-api/api/v1/gateways/" ||
+        if (request.RequestUri?.AbsolutePath is not ("/pointt-api/api/v1/gateways/" or "/pointt-api/api/v1/bulk") ||
             request.Headers.Authorization?.Parameter != "mock")
             throw new InvalidOperationException("Unexpected request.");
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

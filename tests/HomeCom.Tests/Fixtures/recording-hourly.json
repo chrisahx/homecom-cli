@@ -1,0 +1,1 @@
+{"id":"/recordings/heatSources/emon/total/compressor","type":"yRecording","unitOfMeasure":"kWh","recordedResource":"https://untrusted.invalid/never-follow","interval":"2026-12-09","sampleRate":"P1H","recordingType":"actual","recording":[{"c":2,"y":0.125},{"c":0,"y":1},{"c":2,"y":0},{"c":-1,"y":3}]}

@@ -125,8 +125,16 @@ def smoke(executable, version):
 
         if run("--version").strip() != version:
             raise ValueError("Executable version does not match the release.")
-        if "devices" not in run("--help"):
+        help_text = run("--help")
+        if any(command not in help_text for command in ("devices", "energy", "circuits", "status", "info", "resources")):
             raise ValueError("CLI help is incomplete.")
+        for command in ("energy", "circuits", "status", "info", "resources"):
+            json.loads(run(command, "--help", "--json"))
+            error = json.loads(run(command, "--json", code=2))
+            if error["error"]["code"] != "invalid_arguments":
+                raise ValueError("Missing explicit gateway was not refused.")
+        json.loads(run("resources", "--device", "synthetic-offline", "--json"))
+        json.loads(run("energy", "--date", "yesterday", "--device", "synthetic-offline", "--json", code=2))
         status = json.loads(run("auth", "status", "--json"))
         if status["data"]["state"] != "signed_out":
             raise ValueError("Expected signed-out status from an isolated SQLite database.")

@@ -37,7 +37,7 @@ internal static class CliApplication
                 Out = new AnsiConsoleOutput(json ? buffer : stdout),
             }
         );
-        var output = new CommandOutput(json, interactive, stdout, stderr, console);
+        var output = new CommandOutput(json, interactive, stdout, stderr, console, clock);
         var services = new ServiceCollection()
             .AddSingleton(http)
             .AddSingleton(environment)
@@ -46,7 +46,7 @@ internal static class CliApplication
             .AddSingleton(output)
             .AddSingleton<HomeComAuthClient>()
             .AddSingleton<LocalAuth>()
-            .AddSingleton<IHomeComTokenProvider>(sp => sp.GetRequiredService<LocalAuth>())
+            .AddSingleton<IHomeComTokenProvider, ReadTokenProvider>()
             .AddSingleton<HomeComClient>()
             .AddSingleton<LocalLogin>()
             .AddSingleton(stdin);
@@ -119,6 +119,25 @@ internal static class CliApplication
                     .AddCommand<DeviceGet>("get")
                     .WithDescription("Get an explicitly selected gateway.");
             });
+            config
+                .AddCommand<EnergyCommand>("energy")
+                .WithDescription(
+                    "Recorded energy: select --date, --month, --year or --lifetime; explicit --device required."
+                );
+            config
+                .AddCommand<CircuitsCommand>("circuits")
+                .WithDescription("Discover heating and DHW circuits.");
+            config
+                .AddCommand<SnapshotCommand>("status")
+                .WithDescription("Current system and discovered circuit readings.");
+            config
+                .AddCommand<InfoCommand>("info")
+                .WithDescription(
+                    "Explicit installation info; may contain installation identifiers."
+                );
+            config
+                .AddCommand<ResourcesCommand>("resources")
+                .WithDescription("Source-backed catalogue; --probe performs bounded live reads.");
             config
                 .AddCommand<ResourceGet>("get")
                 .WithDescription("Read a validated resource suffix on an explicit gateway.");

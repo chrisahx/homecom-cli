@@ -2,9 +2,7 @@
 
 Unofficial **read-only** Bosch HomeCom Easy .NET 10 SDK and standalone CLI. Not affiliated with Bosch. A user-authorized read-only survey has verified a subset of resources, including daily energy history; see [the verified inventory](docs/readable-resources.md) and [the contract](docs/api-contract.md). OAuth rotation and broader platform behavior still need verification.
 
-Implemented: PKCE browser login, encrypted one-account state, refresh coordination, local auth status/logout, gateway discovery/details, diagnostic resource reads. Circuit/status and dated energy CLI commands are not implemented yet; the [live survey](docs/readable-resources.md) now establishes working recordings endpoints for follow-up implementation. Physical controls are a separate milestone. [Implementation status](docs/implementation-status.md).
-
-Proposed next commands and delivery sequence: [read commands and energy plan](docs/read-commands-plan.md). These additions are planned, not implemented.
+Implemented: PKCE browser login, encrypted one-account state, refresh coordination, gateway discovery/details, diagnostic reads, circuit discovery, current status/info, bounded resource probes and dated energy history. Physical controls are out of scope. [Implementation status](docs/implementation-status.md) and [read-command design](docs/read-commands-plan.md). New command acceptance against the installation remains separately authorized.
 
 ## Build and test
 
@@ -31,7 +29,23 @@ homecom auth logout --json
 homecom devices list --json
 homecom devices get <gateway-id> --json
 homecom get /system/info --device <gateway-id> --json
+homecom energy --date yesterday --timezone Europe/Stockholm --device <gateway-id> --json
+homecom energy --date 2026-12-09 --resolution auto --device <gateway-id> --json
+homecom energy --month 2026-12 --device <gateway-id> --json
+homecom energy --year 2026 --device <gateway-id> --json
+homecom energy --lifetime --device <gateway-id> --json
+homecom circuits --device <gateway-id> --json
+homecom status --device <gateway-id> --json
+homecom info --device <gateway-id> --json
+homecom resources --device <gateway-id> --json
+homecom resources --probe --device <gateway-id> --json
 ```
+
+Energy requires exactly one period selector. Relative dates require an IANA `--timezone` or `HOMECOM_TIME_ZONE` (option wins); absolute calendars need neither. The zone is your selected calendar basis, **not verified gateway timezone**. Default domain is `all`; use `--domain total|heating|hot-water|all`. For dates only, `--resolution auto|hourly|daily` selects native hourly readings or a whole-day bucket from the containing month. Auto tries a bounded daily fallback for missing older hourly data, never permission/rate failures. `--details` adds human bucket tables without changing requests or JSON.
+
+Missing `c=0` buckets are not zero, even when raw `y=1`. Values are observed subtotals, not guaranteed complete totals. Recorded input includes compressor + electric heater only when usable coverage matches; it is not an independently metered whole-installation total. Produced heat stays separate. Lifetime values are counters with unknown reset history. No COP, UTC bucket instants, retention guarantee or telemetry storage is inferred.
+
+`resources` is an offline source-labelled catalogue, **not current availability**; `--probe` explicitly reads a bounded catalogue, discovered circuits and a literal current UTC-month recording sample. `info` can contain installation identifiers; handle its output accordingly. Current room setpoints are targets, not measured room temperatures.
 
 Interactive login prints an authorization URL to open locally or on another machine. In browser developer tools, enable **Preserve log** under Network, sign in with SingleKey ID, and copy the failed custom-scheme redirect. Paste it into the hidden prompt. No browser automation, custom URI registration, localhost redirect or Bosch password is required by this CLI. Fresh PKCE compatibility still needs verification.
 
@@ -42,6 +56,8 @@ Gateway-scoped reads require explicit IDs; there is no default gateway. Resource
 ### Agent output contract
 
 `--json` emits exactly one document on stdout for success, help/version and failures. No ANSI, spinners or prompts. Success: `{"data":...,"meta":{"observedAt":"..."}}`. `observedAt` is a local observation time, **not** a device measurement timestamp. Raw payload fields/units/source timestamps remain unchanged. Errors: `{"error":{"code":"...","message":"...","httpStatus":429,"retryAfterSeconds":120}}` (optional fields omitted).
+
+Aggregate reads retain per-resource outcomes in `data` and resource completeness in `meta`, separately from measurement coverage. A failed aggregate may include **both** `error` and retained `data`/`meta` in one document. **0** means some usable requested data (or a valid empty circuit list), not full measurement coverage; partial availability is explicit. All-empty energy is a failure.
 
 Exit codes: **0** success, **1** API/local/unexpected failure or cancellation, **2** invalid arguments, **3** authentication/permission failure. Exit 4 is reserved for a future ambiguous physical action; no physical actions currently exist. Cancellation during refresh leaves a durable login-required marker, because rotation may already have occurred. Error messages intentionally omit upstream bodies, secret-bearing URLs and exception stacks. No background polling.
 
@@ -71,6 +87,11 @@ IHomeComTokenProvider provider = /* your host's encrypted store and renewal coor
 var client = new HomeComClient(http, provider);
 var gateways = await client.ListGatewaysAsync(cancellationToken);
 var resource = await client.ReadResourceAsync(gatewayId, "/system/info", cancellationToken);
+var period = EnergyPeriod.Create(date: "yesterday", timezone: "Europe/Stockholm");
+EnergyResult energy = await client.ReadEnergyAsync(gatewayId, period, cancellationToken: cancellationToken);
+CircuitDiscoveryResult circuits = await client.DiscoverCircuitsAsync(gatewayId, cancellationToken);
+HomeComStatus status = await client.ReadStatusAsync(gatewayId, cancellationToken);
+ResourceSnapshot bulk = await client.ReadBulkAsync(gatewayId, ["/system/info"], cancellationToken);
 ```
 
 `HomeComAuthClient` creates secret-bearing `PendingAuthorization` sessions and exchanges/refreshes tokens without persisting them. Your host implements `GetAccessTokenAsync` and `RenewAccessTokenAsync(rejectedAccessToken, ...)`, owns secure storage, locks and crash-safe rotation, and must not log token/session properties. Their `ToString()` methods are redacted; JSON serialization is **not** a safe logging mechanism. Token grants do not retry. Use a backend for Blazor WebAssembly: never send long-lived refresh tokens to browser code or assume Bosch supports browser CORS. [Contract and broad scope warning](docs/api-contract.md).

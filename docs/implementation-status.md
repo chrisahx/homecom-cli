@@ -10,6 +10,8 @@ This is a **gated partial implementation** of `PLAN.md`, not a claim that every 
 - Spectre CLI with explicit device selection, one-document JSON/error/exit-code contract, interactive hidden redirect input, encrypted split login and local auth status/logout. `--complete` refuses an echoing terminal; supply a secure stdin pipe.
 - AES-GCM purpose-bound token/session encryption, native OS key-store default and explicit environment alternatives, EF Core SQLite migrations, private files and bounded cross-process lock. Durable pre-refresh marker prevents reuse after uncertain rotation. Saved rejected tokens are compared under lock.
 - Source-pinned contract notes and clearly synthetic fixtures.
+- Read-only bulk transport (30-path sequential batches, 128-resource bound), owned per-resource outcomes, circuit discovery (16-circuit bound), status/info and offline catalogue/explicit bounded probe.
+- Dated energy for day/month/year and lifetime counters, explicit relative-date timezone, populated/missing/invalid buckets, per-series bounded daily fallback and coverage-compatible recorded input subtotals. Shared existing authentication/retry policy; no auth migration, device controls, COP, polling or telemetry storage.
 - Monta-adapted standalone profile, checksum/unsafe-archive installer, release scripts and four workflows with six native RIDs, separate CLI/Core tags, protected publishing environment and no NuGet.org publishing.
 - Package-consumer, standalone, installer and no-.NET smoke scripts; read-only live smoke test disabled without explicit opt-in.
 
@@ -43,10 +45,25 @@ Remaining warnings were deliberately retained rather than hiding dependencies or
 
 **Review coverage is incomplete:** CodeHealth reports syntax recovery for `LocalLogin.cs` despite a successful .NET compilation, and incomplete duplication/metric coverage in modern-C# constructs. No duplicate groups were reported in measured regions, but that is not a clean duplication pass. This is not a claim of zero findings or a correctness guarantee.
 
+## Read-command implementation verification
+
+The follow-up implementation was authorized separately from the design document. It made **no new live Bosch requests**, physical writes, tags or external publications.
+
+- Release build/xUnit: **157 passed, 1 live test skipped**. Includes prior login/encrypted SQLite/two-process refresh regressions plus bulk ordering/bounds/status anomalies/replay/cancellation, circuit parsing/limits, energy domain/period/resolution combinations, placeholders/invalid samples, 23/24/25-hour robustness, leap indexing, fallback and CLI JSON/human/exits.
+- Isolated packed Core consumer: passed, now consumes bulk/circuit/status/info/energy APIs without CLI services.
+- Linux standalone publish/package/extract/smoke and all 13 installer tests with the actual local archive: passed. Smoke checks new help and invalid arguments without credentials and the offline catalogue. No external publication occurred.
+- Python release/installer regression suite: **15 passed, 1 artifact-dependent test skipped** in the ordinary run.
+- CSharpier 1.4.0: changed production/test C# files formatted and checked.
+- Native no-.NET container script updated but not rerun for this increment. Windows/macOS timezone mappings are covered by portable tests, **not executions on those operating systems here**.
+
+CodeHealth reviewed the eligible changed production files together (including the local-login-to-Core read-failure adapter). One behavior-preserving refactoring pass extracted calendar validation, recording-header/bucket interpretation, bounded batch handling, daily fallback and human table rendering; formatting and Release tests were rerun. Declarative CLI registrations/catalogue composition were not metric-refactored; tests and generated mappings were excluded. Existing transport/exception switches and compact safety/coverage predicates retain complexity warnings. Explicit selector/API/cancellation parameters and cohesive JSON construction retain parameter/line-count warnings; no artificial options container was introduced to hide inputs. **Metrics/duplication remain incomplete** due to syntax recovery for modern C#; reported measured regions have no duplicate groups, but this is not a clean duplication or zero-finding claim.
+
+See [read-output.md](read-output.md) for JSON shapes and [readable-resources.md](readable-resources.md) for evidence limits. The new implementation has not yet been compared against the installation/HomeCom Easy. Timezone/DST ordering, retention, counter reset history and accuracy remain unverified.
+
 ## Remaining gates / work
 
 1. User-authorized browser login with a fresh PKCE pair, token-field/expiry/refresh-rotation inspection, gateway discovery and one resource read. Replace synthetic contract hypotheses with sanitized evidence. See `api-contract.md`.
-2. Follow-up implementation: typed verified gateway envelopes, circuit/status commands, bulk splitting/status interpretation/partial failure results and bounded energy recordings. The later user-authorized survey has now discovered circuits and established the dated EMON recordings contract; full OAuth rotation, timezone/retention and production command implementation remain outstanding. See the verified inventory for what was actually checked.
+2. Separately authorize read-only acceptance of the implemented energy/circuit/status/info/probe commands. Compare yesterday/today/month with HomeCom Easy and verify unsurveyed domain/period combinations. Detailed gateway model DTOs remain deliberately deferred; raw owned structure is preserved. Full OAuth rotation and timezone/retention behavior still require verification.
 3. Native-platform smoke runs on the other five RIDs and native key-store round trips. Cross-platform CI results still need inspection. Configure the GitHub `github-release` environment with required reviewers before enabling publication.
 4. Review sanitized fixtures and secret boundaries with actual contract evidence; obtain explicit release version/publication approval. No stable release is available merely because installer infrastructure exists.
 5. Any physical controls require a separately agreed milestone and verified operation semantics. NuGet.org publishing also remains separately authorized.

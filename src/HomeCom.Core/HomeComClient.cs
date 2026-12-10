@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace HomeCom.Core;
 
 /// <summary>Read-only gateway discovery and diagnostic resource reads. Payloads are owned JSON values.</summary>
-public sealed class HomeComClient(
+public sealed partial class HomeComClient(
     HttpClient http,
     IHomeComTokenProvider tokens,
     TimeProvider? timeProvider = null
@@ -61,7 +61,11 @@ public sealed class HomeComClient(
         return Uri.EscapeDataString(id);
     }
 
-    private async Task<JsonElement> ReadAsync(string path, CancellationToken ct)
+    private async Task<JsonElement> ReadAsync(
+        string path,
+        CancellationToken ct,
+        string? body = null
+    )
     {
         var token = await tokens.GetAccessTokenAsync(ct);
         var renewed = false;
@@ -69,7 +73,16 @@ public sealed class HomeComClient(
         var waited = TimeSpan.Zero;
         while (true)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
+            using var request = new HttpRequestMessage(
+                body is null ? HttpMethod.Get : HttpMethod.Post,
+                BaseUrl + path
+            );
+            if (body is not null)
+                request.Content = new StringContent(
+                    body,
+                    System.Text.Encoding.UTF8,
+                    "application/json"
+                );
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             HttpResponseMessage response;
             try
