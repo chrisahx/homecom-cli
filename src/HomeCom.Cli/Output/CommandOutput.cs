@@ -60,10 +60,13 @@ internal sealed class CommandOutput(
         T data,
         IReadOnlyList<ResourceReadResult> resources,
         bool usable,
-        Action? human = null
+        Action? human = null,
+        bool executionFailed = false
     )
     {
         var code = AggregateExit(resources, usable);
+        if (executionFailed && code != 3)
+            code = 1;
         CliError? error =
             code == 0
                 ? null
@@ -81,7 +84,8 @@ internal sealed class CommandOutput(
                         meta = new
                         {
                             observedAt = (timeProvider ?? TimeProvider.System).GetUtcNow(),
-                            resourcesComplete = resources.All(r => r.Outcome == "success"),
+                            resourcesComplete = !executionFailed
+                                && resources.All(r => r.Outcome == "success"),
                         },
                         error,
                     },

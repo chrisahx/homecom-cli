@@ -106,7 +106,7 @@ def package_cli(args):
 def smoke(executable, version):
     executable = executable.resolve()
     with tempfile.TemporaryDirectory() as directory:
-        home = Path(directory)
+        home = Path(directory).resolve()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HOMECOM_", "DOTNET_"))}
         env.update(HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home / "local"),
                    APPDATA=str(home / "roaming"), XDG_DATA_HOME=str(home / "data"),
@@ -126,13 +126,15 @@ def smoke(executable, version):
         if run("--version").strip() != version:
             raise ValueError("Executable version does not match the release.")
         help_text = run("--help")
-        if any(command not in help_text for command in ("devices", "energy", "circuits", "status", "info", "resources")):
+        if any(command not in help_text for command in ("devices", "energy", "circuits", "status", "info", "resources", "settings")):
             raise ValueError("CLI help is incomplete.")
-        for command in ("energy", "circuits", "status", "info", "resources"):
+        for command in ("energy", "circuits", "status", "info", "resources", "settings"):
             json.loads(run(command, "--help", "--json"))
             error = json.loads(run(command, "--json", code=2))
             if error["error"]["code"] != "invalid_arguments":
                 raise ValueError("Missing explicit gateway was not refused.")
+        json.loads(run("settings", "--section", "hot-water", "--include-schedules", "--device", "synthetic-offline", "--json", code=2))
+        json.loads(run("settings", "--section", "heat-source", "--device", "synthetic-offline", "--json", code=3))
         json.loads(run("resources", "--device", "synthetic-offline", "--json"))
         json.loads(run("energy", "--date", "yesterday", "--device", "synthetic-offline", "--json", code=2))
         status = json.loads(run("auth", "status", "--json"))

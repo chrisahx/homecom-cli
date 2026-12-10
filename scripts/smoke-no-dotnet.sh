@@ -13,7 +13,7 @@ docker run --rm --network none \
     cd "$HOME"
     test "$(/bundle/homecom --version)" = "$EXPECTED_VERSION"
     /bundle/homecom --help | grep -q devices
-    for command in energy circuits status info resources; do
+    for command in energy circuits status info resources settings; do
       /bundle/homecom "$command" --help > "$command-help.txt"
       code=0
       /bundle/homecom "$command" --json > "$command-error.json" || code=$?
@@ -22,6 +22,13 @@ docker run --rm --network none \
     /bundle/homecom resources --device synthetic-offline --json > resources.json
     /bundle/homecom auth status --json > status.json
     grep -q "\"state\":\"signed_out\"" status.json
+    unset HOMECOM_ACCESS_TOKEN HOMECOM_ENCRYPTION_KEY
+    export XDG_CONFIG_HOME="$HOME/config"
+    /bundle/homecom auth login --start --json | grep -q file_key_storage
+    /bundle/homecom auth status --json | grep -q "\"keyProvider\":\"file\""
+    test "$(find "$XDG_CONFIG_HOME/homecom/keys" -type f -name "*.key" | wc -l)" = 1
+    /bundle/homecom auth logout --json | grep -q signed_out
+    test "$(find "$XDG_CONFIG_HOME/homecom/keys" -type f -name "*.key" | wc -l)" = 0
     code=0
     /bundle/homecom get /system/info --json > error.json || code=$?
     test "$code" = 2

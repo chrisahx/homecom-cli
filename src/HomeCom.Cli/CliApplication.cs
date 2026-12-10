@@ -22,7 +22,8 @@ internal static class CliApplication
         TextWriter stderr,
         bool interactive,
         TimeProvider clock,
-        CancellationToken ct
+        CancellationToken ct,
+        INativeTokenKeyStore? native = null
     )
     {
         var (json, commandArgs) = ParseOutputOption(args);
@@ -42,6 +43,7 @@ internal static class CliApplication
             .AddSingleton(http)
             .AddSingleton(environment)
             .AddSingleton(clock)
+            .AddSingleton<INativeTokenKeyStore>(native ?? new NativeTokenKeyStore())
             .AddSingleton(new LocalStore(storageDirectory))
             .AddSingleton(output)
             .AddSingleton<HomeComAuthClient>()
@@ -74,6 +76,7 @@ internal static class CliApplication
     {
         try
         {
+            ConfigurationSettings.ValidateInvocation(args);
             var code = await app.RunAsync(args, ct);
             if (code != 0 && !output.Written)
                 return output.Failure(
@@ -123,6 +126,11 @@ internal static class CliApplication
                 .AddCommand<EnergyCommand>("energy")
                 .WithDescription(
                     "Recorded energy: select --date, --month, --year or --lifetime; explicit --device required."
+                );
+            config
+                .AddCommand<SettingsCommand>("settings")
+                .WithDescription(
+                    "Partial readable configuration; --include-schedules may reveal household routines in JSON/details."
                 );
             config
                 .AddCommand<CircuitsCommand>("circuits")

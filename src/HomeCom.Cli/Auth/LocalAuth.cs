@@ -9,16 +9,21 @@ namespace HomeCom.Cli.Auth;
 
 internal sealed class LoginRequiredException(string message) : Exception(message);
 
-internal sealed record AuthStatus(string State, DateTimeOffset? AccessExpiresAt = null);
+internal sealed record AuthStatus(
+    string State,
+    DateTimeOffset? AccessExpiresAt = null,
+    string? KeyProvider = null
+);
 
 internal sealed class LocalAuth(
     HomeComAuthClient auth,
     LocalStore store,
     TimeProvider clock,
-    Func<string, string?> environment
+    Func<string, string?> environment,
+    INativeTokenKeyStore? native = null
 ) : IHomeComTokenProvider
 {
-    private readonly TokenKeys _keys = new(environment);
+    private readonly TokenKeys _keys = new(store, environment, native);
     private string? EnvironmentToken =>
         environment("HOMECOM_ACCESS_TOKEN") is { } value && !string.IsNullOrWhiteSpace(value)
             ? value.Trim()
@@ -42,7 +47,7 @@ internal sealed class LocalAuth(
         var entry = await db.Credentials.SingleOrDefaultAsync(ct) ?? throw LoginRequired();
         if (entry.RefreshPending)
             throw LoginRequired();
-        var key = _keys.Load(entry.ExternalKey);
+        var key = _keys.Load(entry.KeyProvider, entry.FileKeyLocation);
         try
         {
             var tokens = Unlock<HomeComTokens>(entry.EncryptedTokens, key, "tokens");
@@ -87,14 +92,21 @@ internal sealed class LocalAuth(
         await PendingLoginCleanupAsync(db, ct);
         var entry = await db.Credentials.SingleOrDefaultAsync(ct);
         if (entry is null)
-            return new("signed_out");
+        {
+            var pending = await db.PendingLogins.SingleOrDefaultAsync(ct);
+            return new(
+                "signed_out",
+                KeyProvider: pending is null ? null : ProviderName(pending.KeyProvider)
+            );
+        }
+        TokenKeys.Validate(entry.KeyProvider);
         if (entry.RefreshPending)
-            return new("login_required");
-        var key = _keys.Load(entry.ExternalKey);
+            return new("login_required", KeyProvider: ProviderName(entry.KeyProvider));
+        var key = _keys.Load(entry.KeyProvider, entry.FileKeyLocation);
         try
         {
             var tokens = Unlock<HomeComTokens>(entry.EncryptedTokens, key, "tokens");
-            return Describe(tokens);
+            return Describe(tokens) with { KeyProvider = ProviderName(entry.KeyProvider) };
         }
         finally
         {
@@ -107,7 +119,14 @@ internal sealed class LocalAuth(
         var pending = await db.PendingLogins.SingleOrDefaultAsync(ct);
         if (pending is null)
             return;
-        var key = _keys.Load(pending.ExternalKey);
+        TokenKeys.Validate(pending.KeyProvider);
+        if (pending.ExpiresAt <= clock.GetUtcNow())
+        {
+            db.PendingLogins.Remove(pending);
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+        var key = _keys.Load(pending.KeyProvider, pending.FileKeyLocation);
         try
         {
             var session = Unlock<PendingAuthorization>(pending.EncryptedSession, key, "login");
@@ -126,17 +145,51 @@ internal sealed class LocalAuth(
     {
         await using var stateLock = await store.LockAsync(ct);
         await using var db = await store.OpenAsync(ct);
-        // Attempt removal even after a crash between key creation and saving the database.
-        if (
-            !_keys.UsesExternalKey
-            || await db.Credentials.AnyAsync(x => !x.ExternalKey, ct)
-            || await db.PendingLogins.AnyAsync(x => !x.ExternalKey, ct)
-        )
-            TokenKeys.DeleteNative();
-        db.Credentials.RemoveRange(await db.Credentials.ToListAsync(ct));
-        db.PendingLogins.RemoveRange(await db.PendingLogins.ToListAsync(ct));
+        var credentials = await db.Credentials.ToListAsync(ct);
+        var pending = await db.PendingLogins.ToListAsync(ct);
+        var targets = credentials
+            .Select(x => (x.KeyProvider, x.FileKeyLocation))
+            .Concat(pending.Select(x => (x.KeyProvider, x.FileKeyLocation)))
+            .Distinct();
+        foreach (var (provider, location) in targets)
+        {
+            TokenKeys.Validate(provider);
+            if (provider != Storage.KeyProvider.External)
+                db.KeyCleanups.Add(
+                    new KeyCleanup { KeyProvider = provider, FileKeyLocation = location }
+                );
+        }
+        db.Credentials.RemoveRange(credentials);
+        db.PendingLogins.RemoveRange(pending);
+        // SaveChanges transactionally persists cleanup intents with removal of all auth state.
         await db.SaveChangesAsync(ct);
+        await RetryCleanupAsync(db, ct);
         return new(IsStateless ? "environment" : "signed_out");
+    }
+
+    private async Task RetryCleanupAsync(LocalDatabase db, CancellationToken ct)
+    {
+        foreach (var cleanup in await db.KeyCleanups.ToListAsync(ct))
+        {
+            try
+            {
+                _keys.Delete(cleanup.KeyProvider, cleanup.FileKeyLocation);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new LoginRequiredException(
+                    "Local credentials were removed, but key cleanup is incomplete. Restore the original key configuration or unlock the credential store and retry logout."
+                );
+            }
+            db.KeyCleanups.Remove(cleanup);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    internal static string ProviderName(KeyProvider provider)
+    {
+        TokenKeys.Validate(provider);
+        return provider.ToString().ToLowerInvariant();
     }
 
     private static string StatelessAccess(string supplied, string? rejected) =>

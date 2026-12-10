@@ -39,6 +39,7 @@ internal static class PrivateFiles
         );
         try
         {
+            PrivateKeyFile.ValidateRegularFile(stream.SafeFileHandle);
             File.SetUnixFileMode(stream.SafeFileHandle, OwnerReadWrite);
             return stream;
         }
@@ -65,6 +66,7 @@ internal static class PrivateFiles
         );
         try
         {
+            PrivateKeyFile.ValidateRegularFile(stream.SafeFileHandle);
             stream.SetAccessControl(security);
             return stream;
         }
@@ -90,11 +92,12 @@ internal static class PrivateFiles
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void RestrictWindows(FileSystemSecurity security, InheritanceFlags flags)
+    internal static void RestrictWindows(FileSystemSecurity security, InheritanceFlags flags)
     {
         using var identity = WindowsIdentity.GetCurrent();
         var user = identity.User
             ?? throw new IOException("Unable to determine the local Windows user.");
+        security.SetOwner(user);
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.AddAccessRule(
             new FileSystemAccessRule(
@@ -105,6 +108,41 @@ internal static class PrivateFiles
                 AccessControlType.Allow
             )
         );
+    }
+
+    internal static void RejectLinkedPath(string path)
+    {
+        for (
+            string? current = Path.GetFullPath(path);
+            current is not null;
+            current = Path.GetDirectoryName(current)
+        )
+        {
+            RejectLink(current);
+            ValidatePathSpelling(current);
+        }
+    }
+
+    private static void ValidatePathSpelling(string path)
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            return;
+        if (OperatingSystem.IsWindows())
+        {
+            PrivateKeyFile.ValidateWindowsPath(path);
+            return;
+        }
+        var parent = Path.GetDirectoryName(path);
+        if (parent is null || !Path.Exists(path))
+            return;
+        if (
+            !Directory
+                .EnumerateFileSystemEntries(parent)
+                .Any(entry => entry.Equals(path, StringComparison.Ordinal))
+        )
+            throw new UnauthorizedAccessException(
+                "HomeCom storage cannot use alternate path spellings or aliases."
+            );
     }
 
     private static void RejectLink(string path)

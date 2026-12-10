@@ -12,7 +12,9 @@ internal sealed class LocalStore(string directory)
         {
             try
             {
-                return Path.GetFullPath(directory);
+                var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+                PrivateFiles.RejectLinkedPath(path);
+                return path;
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
             {
@@ -20,7 +22,8 @@ internal sealed class LocalStore(string directory)
             }
         }
     }
-    private string DatabasePath => Path.Combine(DirectoryPath, "homecom.db");
+    internal string DatabasePath => Path.Combine(DirectoryPath, "homecom.db");
+    internal string StateDirectory => DirectoryPath;
 
     internal async Task<FileStream> LockAsync(CancellationToken ct)
     {

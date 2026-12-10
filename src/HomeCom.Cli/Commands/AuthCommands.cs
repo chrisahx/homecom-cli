@@ -47,6 +47,8 @@ internal sealed class Login(LocalLogin login, CommandOutput output, TextReader s
 
     private async Task<int> CompleteInteractivelyAsync(LoginStart started, CancellationToken ct)
     {
+        foreach (var warning in started.Warnings ?? Array.Empty<LoginWarning>())
+            output.Console.WriteLine(warning.Message);
         output.Console.WriteLine("Open this URL in a browser (also works on another machine):");
         output.Console.Write(new Text(started.AuthorizationUrl.AbsoluteUri + Environment.NewLine));
         output.Console.WriteLine(

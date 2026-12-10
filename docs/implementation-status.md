@@ -60,6 +60,21 @@ CodeHealth reviewed the eligible changed production files together (including th
 
 See [read-output.md](read-output.md) for JSON shapes and [readable-resources.md](readable-resources.md) for evidence limits. The new implementation has not yet been compared against the installation/HomeCom Easy. Timezone/DST ordering, retention, counter reset history and accuracy remain unverified.
 
+## Settings implementation verification
+
+Implemented the separately requested [settings plan](settings-command-plan.md): `ReadSettingsAsync`, settings-owned models, a settings-only evidence catalogue (existing status/probe paths unchanged), validated collection-driven presets, optional advertised selected heating programs, cumulative request bounds, partial-result retention, grouped JSON/human output and explicit historical limitations. No auth database migration, physical writes, tags or external publication.
+
+- Release xUnit: **228 passed, 1 live test skipped**, including existing encrypted storage, stateless, two-process refresh and read-command regressions. Settings coverage includes scopes/options, exact paths, unknown IDs/enums, precision/zero/null/units/constraints, reference validation, preset/program selection, 16/30/128/8/256 limits, exact 128-versus-129 staged boundary, retained failures, cancellation, injected observation window, JSON/exits and safe human rendering.
+- CSharpier: all **9** changed/new C# files formatted; final check passed.
+- Isolated packed Core consumer: passed, now calls `ReadSettingsAsync` and consumes all new public models without CLI/storage services.
+- Local Linux x64 self-contained publish/package/extract/offline smoke: passed, including settings help, missing/conflicting options and missing credentials with isolated storage. All **13** installer tests passed against that archive.
+- Ordinary Python release/installer suite: **15 passed, 1 artifact-dependent test skipped**. Shell syntax and diff whitespace checks passed.
+- No-.NET container script now includes settings; the container and other native platforms were **not rerun** for this increment.
+
+CodeHealth reviewed the eligible production files together. A behavior-preserving refactoring pass separated scalar normalization/constraints, staged preset planning and grouped/schedule human rendering. The settings-only declarative catalogue and CLI registration were not metric-refactored; tests were formatted/tested, not metric-reviewed. Remaining branch warnings cover compact scope/reference/schema guards, discovery/selection and stop policies, and human-output orchestration. Formatted snapshot/schedule assembly and bounded fetch retain 33–36-line warnings; the existing aggregate/exception renderer retains parameter/branch/line-count warnings. These cohesive safety/output policies were retained rather than fragmented solely for metrics. **Coverage remains incomplete:** CodeHealth reports modern-C# syntax recovery in the interpretation/session files and incomplete cross-file duplication coverage; no duplicate groups were reported in measured regions, not a clean duplication or zero-finding claim.
+
+**Smoke-check incident:** an ad hoc duplicate-section argument check unset the environment token but failed to isolate saved authentication. Before duplicate-option validation was added, it sent one bulk read for the synthetic gateway ID `synthetic`; the cloud returned HTTP 400. No real gateway was targeted and no device settings were changed. Subsequent executable smoke checks used isolated storage. This was not an authorized installation acceptance survey; comparison with diagnostic reads/HomeCom Easy, including an independently opted-in selected schedule, remains separately authorized and unperformed.
+
 ## Remaining gates / work
 
 1. User-authorized browser login with a fresh PKCE pair, token-field/expiry/refresh-rotation inspection, gateway discovery and one resource read. Replace synthetic contract hypotheses with sanitized evidence. See `api-contract.md`.

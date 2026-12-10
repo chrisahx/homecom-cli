@@ -27,9 +27,15 @@ ResourceSnapshot bulk = await client.ReadBulkAsync("synthetic", ["/system/info"]
 CircuitDiscoveryResult circuits = await client.DiscoverCircuitsAsync("synthetic");
 HomeComStatus status = await client.ReadStatusAsync("synthetic");
 ResourceSnapshot info = await client.ReadInfoAsync("synthetic");
+HomeComSettings settings = await client.ReadSettingsAsync("synthetic", new SettingsReadOptions("heat-source"));
+IReadOnlyList<SettingReading> readings = settings.Settings;
+IReadOnlyList<SettingsSchedule> schedules = settings.SelectedPrograms;
+IReadOnlyList<SettingsNotice> notices = settings.Notices;
+IReadOnlyList<SettingsGroup> groups = settings.Groups;
 EnergyResult energy = await client.ReadEnergyAsync("synthetic", EnergyPeriod.Create(date: "2026-12-09"));
 return page.GetArrayLength() == 0 && bulk.Resources.Count == 1 && circuits.Circuits.Count == 0
     && status.Snapshot.Resources.Count > 0 && info.Resources.Count == 2 && energy.Series.Count > 0
+    && settings.GatewayId == "synthetic" && readings.Count == 2 && schedules.Count == 0 && notices.Count > 0 && groups.Count == 1
     && HomeComClient.ResourceCatalogue.Count > 0 ? 0 : 1;
 
 sealed class TestToken : IHomeComTokenProvider

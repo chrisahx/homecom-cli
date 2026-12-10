@@ -56,7 +56,10 @@ public sealed class CommandTests
     [Fact]
     public async Task SplitStartAndCompletionOnlyUseInjectedStdin()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "homecom-cli-" + Guid.NewGuid());
+        var directory = Path.Combine(
+            TestDirectories.TemporaryRoot,
+            "homecom-cli-" + Guid.NewGuid()
+        );
         var key = Convert.ToBase64String(
             System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)
         );
@@ -148,7 +151,7 @@ public sealed class CommandTests
     )
     {
         var directory = directoryOverride
-            ?? Path.Combine(Path.GetTempPath(), "homecom-cli-" + Guid.NewGuid());
+            ?? Path.Combine(TestDirectories.TemporaryRoot, "homecom-cli-" + Guid.NewGuid());
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
         using var http = new HttpClient(

@@ -6,6 +6,8 @@ On 10 December 2026, following the user's request to research their installation
 
 This is an inventory of **tested paths**, not an exhaustive capability guarantee. Results apply to the installation surveyed, not every K30RF module. The user's gateway ID and raw identity responses are deliberately omitted. The temporary research harness was outside the repository; no production API/CLI commands were added by this research.
 
+A separately authorized follow-up checked configuration resources, including temperature presets, schedules and maximum flow-temperature limits. See [readable-settings.md](readable-settings.md) for those results and the heating-curve/installer-setting permission limitations.
+
 ## Key finding: daily consumption IS available
 
 The working history family is:

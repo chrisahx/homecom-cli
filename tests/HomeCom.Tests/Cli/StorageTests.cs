@@ -11,7 +11,7 @@ namespace HomeCom.Tests.Cli;
 public sealed class StorageTests : IDisposable
 {
     private readonly string _directory = Path.Combine(
-        Path.GetTempPath(),
+        TestDirectories.TemporaryRoot,
         "homecom-tests-" + Guid.NewGuid()
     );
     private readonly string _key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
@@ -36,10 +36,10 @@ public sealed class StorageTests : IDisposable
         await using (var locked = await store.LockAsync(default))
         await using (var db = await store.OpenAsync(default))
         {
-            Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+            Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.Empty(await db.PendingLogins.ToListAsync());
             var entry = Assert.Single(await db.Credentials.ToListAsync());
-            Assert.True(entry.ExternalKey);
+            Assert.Equal(KeyProvider.External, entry.KeyProvider);
             Assert.DoesNotContain("synthetic", Encoding.UTF8.GetString(entry.EncryptedTokens));
         }
         Assert.DoesNotContain(

@@ -11,21 +11,35 @@ namespace HomeCom.Tests.Cli;
 public sealed class ProcessConcurrencyTests
 {
     [Fact]
-    public async Task SeparateCliHostsShareOneRefresh()
+    public Task SeparateCliHostsShareOneRefresh() => ShareOneRefresh(false);
+
+    [LinuxFact]
+    public Task SeparateFileBackedHostsShareOneRefreshWithoutNativeAccess() =>
+        ShareOneRefresh(true);
+
+    private async Task ShareOneRefresh(bool fileBacked)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "homecom-process-" + Guid.NewGuid());
+        var root = Path.Combine(TestDirectories.TemporaryRoot, "homecom-process-" + Guid.NewGuid());
+        var directory = Path.Combine(root, "data");
         var key = Convert.ToBase64String(
             System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)
         );
         var clock = new TestClock(DateTimeOffset.UtcNow);
-        string? Environment(string name) => name == "HOMECOM_ENCRYPTION_KEY" ? key : null;
+        string? Environment(string name) =>
+            name switch
+            {
+                "HOMECOM_ENCRYPTION_KEY" => fileBacked ? null : key,
+                "XDG_CONFIG_HOME" => Path.Combine(root, "config"),
+                _ => null,
+            };
+        var native = new HeadlessAuthTests.FakeNative { FailRead = true };
         using var http = new HttpClient(
             new FakeHttp((_, _) => Task.FromResult(FakeHttp.Json(Fixtures.Read("tokens"))))
         );
         var store = new LocalStore(directory);
         var client = new HomeComAuthClient(http, clock);
-        var local = new LocalAuth(client, store, clock, Environment);
-        var login = new LocalLogin(client, local, store, clock, Environment);
+        var local = new LocalAuth(client, store, clock, Environment, native);
+        var login = new LocalLogin(client, local, store, clock, Environment, native);
         var started = await login.StartAsync(default);
         var state = started
             .AuthorizationUrl.Query.Split('&')
@@ -64,8 +78,20 @@ public sealed class ProcessConcurrencyTests
         try
         {
             await Task.WhenAll(
-                Worker(directory, key, clock.Now.AddHours(2), port, cancel.Token),
-                Worker(directory, key, clock.Now.AddHours(2), port, cancel.Token)
+                Worker(
+                    directory,
+                    fileBacked ? null : key,
+                    clock.Now.AddHours(2),
+                    port,
+                    cancel.Token
+                ),
+                Worker(
+                    directory,
+                    fileBacked ? null : key,
+                    clock.Now.AddHours(2),
+                    port,
+                    cancel.Token
+                )
             );
             Assert.Equal(1, refreshes);
         }
@@ -79,7 +105,7 @@ public sealed class ProcessConcurrencyTests
             }
             catch (Exception ex) when (ex is OperationCanceledException or HttpListenerException)
             { }
-            Directory.Delete(directory, true);
+            Directory.Delete(root, true);
         }
     }
 
@@ -100,18 +126,21 @@ public sealed class ProcessConcurrencyTests
         );
         using var handler = new LoopbackTokenHandler(new Uri($"http://127.0.0.1:{port}/"));
         using var http = new HttpClient(handler);
+        var native = new HeadlessAuthTests.FakeNative { FailRead = true };
         var auth = new LocalAuth(
             new HomeComAuthClient(http, clock),
             new LocalStore(directory),
             clock,
-            System.Environment.GetEnvironmentVariable
+            System.Environment.GetEnvironmentVariable,
+            native
         );
         Assert.Equal("rotated-access", await auth.GetAccessTokenAsync());
+        Assert.Equal(0, native.Reads);
     }
 
     private static async Task Worker(
         string directory,
-        string key,
+        string? key,
         DateTimeOffset clock,
         int port,
         CancellationToken ct
@@ -130,7 +159,14 @@ public sealed class ProcessConcurrencyTests
         start.Environment["HOMECOM_TEST_WORKER_DIR"] = directory;
         start.Environment["HOMECOM_TEST_WORKER_PORT"] = port.ToString();
         start.Environment["HOMECOM_TEST_WORKER_TIME"] = clock.ToString("O");
-        start.Environment["HOMECOM_ENCRYPTION_KEY"] = key;
+        if (key is null)
+            start.Environment.Remove("HOMECOM_ENCRYPTION_KEY");
+        else
+            start.Environment["HOMECOM_ENCRYPTION_KEY"] = key;
+        start.Environment["XDG_CONFIG_HOME"] = Path.Combine(
+            Path.GetDirectoryName(directory)!,
+            "config"
+        );
         start.Environment.Remove("HOMECOM_ACCESS_TOKEN");
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync(ct);
