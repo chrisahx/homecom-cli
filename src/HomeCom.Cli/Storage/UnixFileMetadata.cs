@@ -22,7 +22,7 @@ internal sealed record UnixFileMetadata(int Mode, uint Owner, long Links)
         var stat = Marshal.AllocHGlobal(512);
         try
         {
-            if (fstat(handle, stat) != 0)
+            if (ReadNativeStat(handle, stat) != 0)
                 throw new IOException("Could not validate private storage.");
             if (OperatingSystem.IsMacOS())
                 return new(
@@ -51,8 +51,18 @@ internal sealed record UnixFileMetadata(int Mode, uint Owner, long Links)
                 Marshal.ReadInt64(stat, 16)
             );
 
+    // Intel macOS still exports legacy fstat with a different struct layout.
+    // ARM64 macOS uses the 64-bit inode layout for the unsuffixed symbol.
+    private static int ReadNativeStat(SafeFileHandle handle, IntPtr stat) =>
+        OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64
+            ? FStatDarwinInode64(handle, stat)
+            : fstat(handle, stat);
+
     [DllImport("libc", SetLastError = true)]
     private static extern int fstat(SafeFileHandle fd, IntPtr stat);
+
+    [DllImport("libc", EntryPoint = "fstat$INODE64", SetLastError = true)]
+    private static extern int FStatDarwinInode64(SafeFileHandle fd, IntPtr stat);
 
     [DllImport("libc")]
     private static extern uint geteuid();

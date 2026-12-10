@@ -134,12 +134,14 @@ def smoke(executable, version):
             if error["error"]["code"] != "invalid_arguments":
                 raise ValueError("Missing explicit gateway was not refused.")
         json.loads(run("settings", "--section", "hot-water", "--include-schedules", "--device", "synthetic-offline", "--json", code=2))
-        json.loads(run("settings", "--section", "heat-source", "--device", "synthetic-offline", "--json", code=3))
-        json.loads(run("resources", "--device", "synthetic-offline", "--json"))
-        json.loads(run("energy", "--date", "yesterday", "--device", "synthetic-offline", "--json", code=2))
         status = json.loads(run("auth", "status", "--json"))
         if status["data"]["state"] != "signed_out":
             raise ValueError("Expected signed-out status from an isolated SQLite database.")
+        error = json.loads(run("settings", "--section", "heat-source", "--device", "synthetic-offline", "--json", code=3))
+        if error["error"]["code"] != "authentication_or_permission_failure":
+            raise ValueError("Expected the signed-out settings read to fail authentication.")
+        json.loads(run("resources", "--device", "synthetic-offline", "--json"))
+        json.loads(run("energy", "--date", "yesterday", "--device", "synthetic-offline", "--json", code=2))
         error = json.loads(run("get", "/system/info", "--json", code=2))
         if error["error"]["code"] != "invalid_arguments":
             raise ValueError("Missing explicit gateway was not refused.")

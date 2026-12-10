@@ -8,10 +8,11 @@ internal static class TestDirectories
     private static string CanonicalDirectory(string path)
     {
         var directory = new DirectoryInfo(path);
+        // Windows cannot resolve a link target for the drive root itself.
+        if (directory.Parent is not { } parent)
+            return directory.FullName;
         if (directory.ResolveLinkTarget(true) is { } target)
             return target.FullName;
-        return directory.Parent is { } parent
-            ? Path.Combine(CanonicalDirectory(parent.FullName), directory.Name)
-            : directory.FullName;
+        return Path.Combine(CanonicalDirectory(parent.FullName), directory.Name);
     }
 }
