@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>HomeCom.Core</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Unofficial read-only Bosch HomeCom Easy cloud client.</Description>
+    <RepositoryUrl>https://github.com/chrisahx/homecom-cli</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile Condition="Exists('../../LICENSE')">LICENSE</PackageLicenseFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" Condition="Exists('../../LICENSE')" />
+  </ItemGroup>
+
+</Project>
