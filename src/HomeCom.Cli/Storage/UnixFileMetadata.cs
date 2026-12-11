@@ -12,18 +12,20 @@ internal sealed record UnixFileMetadata(int Mode, uint Owner, long Links)
 
     internal bool IsPrivate(int permissions) => IsOwned && (Mode & 0xFFF) == permissions;
 
-    internal bool IsTrustedAncestor => (IsOwned || Owner == 0) && SafeAncestorPermissions;
+    internal bool IsTrustedAncestorWithin(bool privateBoundary) =>
+        (IsOwned || Owner == 0) && (privateBoundary || SafeAncestorPermissions);
+
     private bool SafeAncestorPermissions => (Mode & 18) == 0 || (Owner == 0 && (Mode & 0x200) != 0);
 
     internal static UnixFileMetadata Read(SafeFileHandle handle)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64))
-            throw new IOException("Unsupported private-storage architecture.");
+            throw new LocalStorageException(StorageStage.MetadataInspection);
         var stat = Marshal.AllocHGlobal(512);
         try
         {
             if (ReadNativeStat(handle, stat) != 0)
-                throw new IOException("Could not validate private storage.");
+                throw new LocalStorageException(StorageStage.MetadataInspection);
             if (OperatingSystem.IsMacOS())
                 return new(
                     (ushort)Marshal.ReadInt16(stat, 4),
@@ -31,6 +33,10 @@ internal sealed record UnixFileMetadata(int Mode, uint Owner, long Links)
                     (ushort)Marshal.ReadInt16(stat, 6)
                 );
             return ReadLinux(stat);
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            throw new LocalStorageException(StorageStage.MetadataInspection);
         }
         finally
         {

@@ -57,9 +57,12 @@ internal static class PrivateKeyFile
         var fd = openat(parent.DangerousGetHandle().ToInt32(), name, flags, 384);
         if (fd >= 0)
             return new SafeFileHandle((IntPtr)fd, true);
-        if (Marshal.GetLastPInvokeError() == 2)
+        var error = Marshal.GetLastPInvokeError();
+        if (error == 2)
             throw new FileNotFoundException("The recorded file key is missing.");
-        throw Unsafe();
+        if (error == (OperatingSystem.IsMacOS() ? 62 : 40)) // ELOOP / NOFOLLOW
+            throw Unsafe();
+        throw new LocalStorageException(create ? StorageStage.KeyCreation : StorageStage.KeyRead);
     }
 
     internal static void FlushDirectory(string directory)
@@ -68,7 +71,7 @@ internal static class PrivateKeyFile
             return;
         using var handle = OpenUnix(directory);
         if (fsync(handle) != 0)
-            throw Unsafe();
+            throw new LocalStorageException(StorageStage.DirectoryFlush);
     }
 
     internal static void Delete(string directory, string name)
@@ -107,24 +110,32 @@ internal static class PrivateKeyFile
             using var dedicatedParent = OpenUnix(Path.GetDirectoryName(directory)!);
             ValidateUnix(dedicatedParent, directory: true);
         }
+        var ancestors = new Stack<string>();
         for (
             var path = Path.GetDirectoryName(directory);
             path is not null;
             path = Path.GetDirectoryName(path)
         )
+            ancestors.Push(path);
+        var privateBoundary = false;
+        foreach (var path in ancestors)
         {
             using var handle = OpenUnix(path);
-            ValidateUnix(handle, directory: true, ancestor: true);
+            var metadata = UnixFileMetadata.Read(handle);
+            // Evaluate from the root: a private user-owned boundary must itself have
+            // trusted ancestry. Writable descendants behind it are not reachable by
+            // other users, but must still be owned by this user (or root).
+            if (!metadata.IsDirectory || !metadata.IsTrustedAncestorWithin(privateBoundary))
+                throw Unsafe();
+            privateBoundary |= metadata.IsPrivate(448);
         }
     }
 
-    private static void ValidateUnix(SafeFileHandle handle, bool directory, bool ancestor = false)
+    private static void ValidateUnix(SafeFileHandle handle, bool directory)
     {
         var metadata = UnixFileMetadata.Read(handle);
         var validType = directory ? metadata.IsDirectory : metadata.IsRegular;
-        var validAccess = ancestor
-            ? metadata.IsTrustedAncestor
-            : metadata.IsPrivate(directory ? 448 : 384);
+        var validAccess = metadata.IsPrivate(directory ? 448 : 384);
         if (!validType || !validAccess)
             throw Unsafe();
     }
@@ -224,7 +235,7 @@ internal static class PrivateKeyFile
             return;
         }
         if (!UnixFileMetadata.Read(handle).IsRegular)
-            throw Unsafe();
+            throw new LocalStorageException(StorageStage.StatePreparation);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -293,10 +304,7 @@ internal static class PrivateKeyFile
         out WindowsFileInformation information
     );
 
-    private static IOException Unsafe() =>
-        new(
-            "Unsafe private key storage. Restore private ownership and permissions, or remove the orphan key only after logging out."
-        );
+    private static IOException Unsafe() => new LocalStorageException(StorageStage.UnsafeKeyPath);
 
     [DllImport("libc", SetLastError = true)]
     private static extern int open(string path, int flags, int mode);

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HomeCom.Cli.Auth;
+using HomeCom.Cli.Storage;
 using HomeCom.Core;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -186,6 +187,7 @@ internal sealed class CommandOutput(
                 1,
                 new("cancelled", "The operation was cancelled.")
             ),
+            LocalStorageException error => Failure(1, new("local_state_error", error.Guidance)),
             IOException or UnauthorizedAccessException => Failure(
                 1,
                 new(

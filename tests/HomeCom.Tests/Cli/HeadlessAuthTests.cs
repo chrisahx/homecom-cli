@@ -80,6 +80,33 @@ public sealed class HeadlessAuthTests : IDisposable
     }
 
     [LinuxTheory]
+    [InlineData(448, false)]
+    [InlineData(493, true)]
+    [InlineData(509, true)]
+    public async Task PrivateHomeAllowsOrdinaryConfigurationDescendants(int mode, bool existing)
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        Directory.CreateDirectory(_root, (UnixFileMode)448);
+        var shared = Path.Combine(_root, "shared");
+        Directory.CreateDirectory(shared, (UnixFileMode)mode);
+        File.SetUnixFileMode(shared, (UnixFileMode)mode);
+        _environment["XDG_CONFIG_HOME"] = Path.Combine(shared, "config");
+        if (existing)
+        {
+            Directory.CreateDirectory(_environment["XDG_CONFIG_HOME"]!, (UnixFileMode)mode);
+            File.SetUnixFileMode(_environment["XDG_CONFIG_HOME"]!, (UnixFileMode)mode);
+        }
+        var start = await Login.StartAsync(default);
+        Assert.Equal("file", (await Local.StatusAsync(default)).KeyProvider);
+        await Complete(Login, start);
+        _clock.Now = _clock.Now.AddHours(2);
+        Assert.Equal("synthetic-access", await Local.GetAccessTokenAsync());
+        await Local.LogoutAsync(default);
+        Assert.Equal((UnixFileMode)mode, File.GetUnixFileMode(shared));
+    }
+
+    [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task NativeIsPreferredButWriteFailureFallsBack(bool failWrite)
@@ -92,6 +119,34 @@ public sealed class HeadlessAuthTests : IDisposable
         await Complete(Login, start);
         await Local.LogoutAsync(default);
         Assert.Equal(failWrite ? 0 : 1, _native.Deletes);
+    }
+
+    [LinuxFact]
+    public async Task FailedNativeReadBackFallsBackToFile()
+    {
+        _native.FailRead = false;
+        _native.FailReadBack = true;
+        await Login.StartAsync(default);
+        Assert.Equal("file", (await Local.StatusAsync(default)).KeyProvider);
+        Assert.Equal(2, _native.Reads);
+    }
+
+    [LinuxFact]
+    public async Task UnsafeOrphanIsNotBypassedWhenNativeBecomesAvailable()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        await using var locked = await Store.LockAsync(default);
+        var bytes = Files.Load(create: true);
+        CryptographicOperations.ZeroMemory(bytes);
+        var path = Path.Combine(Files.DirectoryPath, Files.StoreId + ".key");
+        File.SetUnixFileMode(path, (UnixFileMode)420);
+        _native.FailRead = false;
+        Assert.Throws<LocalStorageException>(() =>
+            new TokenKeys(Store, Environment, _native).Select()
+        );
+        Assert.Equal(0, _native.Reads);
+        Assert.Equal((UnixFileMode)420, File.GetUnixFileMode(path));
     }
 
     [LinuxTheory]
@@ -244,6 +299,7 @@ public sealed class HeadlessAuthTests : IDisposable
             file.Write(bytes);
             file.Flush(true);
         }
+        _native.FailRead = false; // A newly available vault must not bypass an orphan.
         var keys = new TokenKeys(Store, Environment, _native);
         if (length == 32)
         {
@@ -253,6 +309,7 @@ public sealed class HeadlessAuthTests : IDisposable
         }
         else
             Assert.Throws<LoginRequiredException>(() => keys.Select());
+        Assert.Equal(0, _native.Reads);
         Assert.Equal(
             bytes,
             File.ReadAllBytes(Path.Combine(Files.DirectoryPath, Files.StoreId + ".key"))
@@ -403,16 +460,16 @@ public sealed class HeadlessAuthTests : IDisposable
         Assert.Equal((UnixFileMode)384, File.GetUnixFileMode(path));
         Assert.Equal((UnixFileMode)448, File.GetUnixFileMode(Files.DirectoryPath));
         File.SetUnixFileMode(path, (UnixFileMode)420);
-        await Assert.ThrowsAsync<IOException>(() => Local.StatusAsync(default));
+        await Assert.ThrowsAnyAsync<IOException>(() => Local.StatusAsync(default));
         Assert.Equal((UnixFileMode)420, File.GetUnixFileMode(path));
         File.Delete(path);
         var target = Path.Combine(_root, "target");
         File.WriteAllBytes(target, RandomNumberGenerator.GetBytes(32));
         File.CreateSymbolicLink(path, target);
-        await Assert.ThrowsAsync<IOException>(() => Local.StatusAsync(default));
+        await Assert.ThrowsAnyAsync<IOException>(() => Local.StatusAsync(default));
         File.Delete(path);
         Directory.CreateDirectory(path);
-        await Assert.ThrowsAsync<IOException>(() => Local.StatusAsync(default));
+        await Assert.ThrowsAnyAsync<IOException>(() => Local.StatusAsync(default));
     }
 
     [LinuxFact]
@@ -424,7 +481,7 @@ public sealed class HeadlessAuthTests : IDisposable
         Directory.CreateDirectory(Store.StateDirectory);
         var alias = Path.Combine(_root, "alias");
         Directory.CreateSymbolicLink(alias, Store.StateDirectory);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        await Assert.ThrowsAsync<LocalStorageException>(() =>
             new LocalStore(alias).LockAsync(default)
         );
         var normalized = new LocalStore(Path.Combine(Store.StateDirectory, ".", "child", ".."));
@@ -442,10 +499,13 @@ public sealed class HeadlessAuthTests : IDisposable
         Assert.Equal(0, _requests);
     }
 
-    [LinuxFact]
-    public void CancellationNeverSelectsFileFallback()
+    [LinuxTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CancellationNeverSelectsFileFallback(int stage)
     {
-        var keys = new TokenKeys(Store, Environment, new CancelledNative());
+        var keys = new TokenKeys(Store, Environment, new CancelledNative(stage));
         Assert.Throws<OperationCanceledException>(() => keys.Select());
         Assert.False(Directory.Exists(_root));
     }
@@ -488,7 +548,7 @@ public sealed class HeadlessAuthTests : IDisposable
             return;
         await Login.StartAsync(default);
         File.SetUnixFileMode(Files.DirectoryPath, (UnixFileMode)493);
-        await Assert.ThrowsAsync<IOException>(() => Local.StatusAsync(default));
+        await Assert.ThrowsAnyAsync<IOException>(() => Local.StatusAsync(default));
         Assert.Equal((UnixFileMode)493, File.GetUnixFileMode(Files.DirectoryPath));
         Assert.Equal(0, _requests);
     }
@@ -501,10 +561,10 @@ public sealed class HeadlessAuthTests : IDisposable
         var original = Path.Combine(_root, "original.key");
         File.Move(path, original);
         Assert.Equal(0, link(original, path));
-        await Assert.ThrowsAsync<IOException>(() => Local.StatusAsync(default));
+        await Assert.ThrowsAnyAsync<IOException>(() => Local.StatusAsync(default));
         File.Delete(path);
         Assert.Equal(0, mkfifo(path, 384));
-        await Assert.ThrowsAsync<IOException>(() =>
+        await Assert.ThrowsAnyAsync<IOException>(() =>
             Local.StatusAsync(default).WaitAsync(TimeSpan.FromSeconds(5))
         );
     }
@@ -529,11 +589,22 @@ public sealed class HeadlessAuthTests : IDisposable
     [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
     private static extern int mkfifo(string path, int mode);
 
-    private sealed class CancelledNative : INativeTokenKeyStore
+    private sealed class CancelledNative(int stage) : INativeTokenKeyStore
     {
-        public byte[]? Read() => throw new OperationCanceledException();
+        private int _reads;
 
-        public void Write(byte[] key) => throw new OperationCanceledException();
+        public byte[]? Read()
+        {
+            if (stage == 0 || _reads++ > 0)
+                throw new OperationCanceledException();
+            return null;
+        }
+
+        public void Write(byte[] key)
+        {
+            if (stage == 1)
+                throw new OperationCanceledException();
+        }
 
         public void Delete() => throw new OperationCanceledException();
     }
@@ -542,7 +613,8 @@ public sealed class HeadlessAuthTests : IDisposable
     {
         internal bool FailRead,
             FailWrite,
-            FailDelete;
+            FailDelete,
+            FailReadBack;
         internal int Reads,
             Deletes;
         private byte[]? _key;
@@ -550,7 +622,7 @@ public sealed class HeadlessAuthTests : IDisposable
         public byte[]? Read()
         {
             Reads++;
-            if (FailRead)
+            if (FailRead || (FailReadBack && Reads > 1))
                 throw new IOException("Unavailable");
             return _key?.ToArray();
         }

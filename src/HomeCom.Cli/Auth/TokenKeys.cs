@@ -40,6 +40,9 @@ internal sealed class TokenKeys(
     {
         if (UsesExternalKey)
             return new(KeyProvider.External, null, External());
+        var orphan = _files.LoadExisting();
+        if (orphan is not null)
+            return new(KeyProvider.File, _files.LocationId, orphan);
         var key = TryNative();
         return key is not null
             ? new(KeyProvider.Native, null, key)

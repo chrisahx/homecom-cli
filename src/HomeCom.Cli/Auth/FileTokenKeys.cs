@@ -67,7 +67,30 @@ internal sealed class FileTokenKeys(LocalStore store, Func<string, string?> envi
     }
 
     // All operations are called while LocalStore.LockAsync is held.
-    internal byte[] Load(bool create)
+    internal byte[]? LoadExisting() => LocalStorageException.Run(StorageStage.KeyRead, () =>
+        {
+            try
+            {
+                // Unlike Exists, GetAttributes does not treat access failures as absence.
+                File.GetAttributes(DirectoryPath);
+                return Read();
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
+        });
+
+    internal byte[] Load(bool create) =>
+        LocalStorageException.Run(create ? StorageStage.KeyCreation : StorageStage.KeyRead, () =>
+            LoadCore(create)
+        );
+
+    private byte[] LoadCore(bool create)
     {
         if (create)
             PrivateKeyFile.PrepareDirectory(DirectoryPath);

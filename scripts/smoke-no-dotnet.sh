@@ -23,12 +23,26 @@ docker run --rm --network none \
     /bundle/homecom auth status --json > status.json
     grep -q "\"state\":\"signed_out\"" status.json
     unset HOMECOM_ACCESS_TOKEN HOMECOM_ENCRYPTION_KEY
-    export XDG_CONFIG_HOME="$HOME/config"
+    # Realistic private home with ordinary group-writable descendants.
+    chmod 700 "$HOME"
+    export XDG_CONFIG_HOME="$HOME/shared/config"
+    mkdir -p "$XDG_CONFIG_HOME"
+    chmod 775 "$HOME/shared" "$XDG_CONFIG_HOME"
     /bundle/homecom auth login --start --json | grep -q file_key_storage
     /bundle/homecom auth status --json | grep -q "\"keyProvider\":\"file\""
     test "$(find "$XDG_CONFIG_HOME/homecom/keys" -type f -name "*.key" | wc -l)" = 1
+    test "$(stat -c %a "$HOME/shared")" = 775
+    test "$(stat -c %a "$XDG_CONFIG_HOME")" = 775
     /bundle/homecom auth logout --json | grep -q signed_out
     test "$(find "$XDG_CONFIG_HOME/homecom/keys" -type f -name "*.key" | wc -l)" = 0
+    # Without the private enclosing boundary the writable ancestry is exposed.
+    chmod 755 "$HOME"
+    code=0
+    /bundle/homecom auth login --start --json > unsafe.json || code=$?
+    test "$code" = 1
+    grep -q local_state_error unsafe.json
+    grep -q unsafe_key_path unsafe.json
+    ! grep -q "$HOME" unsafe.json
     code=0
     /bundle/homecom get /system/info --json > error.json || code=$?
     test "$code" = 2
