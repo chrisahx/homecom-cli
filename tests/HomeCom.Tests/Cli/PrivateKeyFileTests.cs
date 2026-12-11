@@ -28,10 +28,13 @@ public sealed class PrivateKeyFileTests
             else
             {
                 Assert.Equal((UnixFileMode)448, File.GetUnixFileMode(root));
-                Assert.Equal(
-                    (UnixFileMode)384,
-                    File.GetUnixFileMode(Path.Combine(root, "test.key"))
-                );
+                var path = Path.Combine(root, "test.key");
+                Assert.Equal((UnixFileMode)384, File.GetUnixFileMode(path));
+                File.SetUnixFileMode(path, (UnixFileMode)420);
+                Assert.ThrowsAny<IOException>(() => PrivateKeyFile.Open(root, "test.key", false));
+                Assert.Equal((UnixFileMode)420, File.GetUnixFileMode(path));
+                // Restore only this disposable fixture to exercise normal deletion.
+                File.SetUnixFileMode(path, (UnixFileMode)384);
             }
             PrivateKeyFile.Delete(root, "test.key");
             PrivateKeyFile.Delete(root, "test.key");
@@ -72,10 +75,10 @@ public sealed class PrivateKeyFileTests
         }
     }
 
-    [LinuxFact]
+    [Fact]
     public void OpenedMetadataMatchesKnownFileAndDirectoryFixtures()
     {
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
             return;
         var root = Path.Combine(
             TestDirectories.TemporaryRoot,
@@ -83,8 +86,10 @@ public sealed class PrivateKeyFileTests
         );
         try
         {
-            PrivateKeyFile.PrepareDirectory(root);
-            using var file = PrivateKeyFile.Open(root, "metadata.key", true);
+            // Create through managed APIs to check metadata independently of the
+            // native openat creation ABI exercised by the key lifecycle test.
+            PrivateFiles.PrepareDirectory(root);
+            using var file = PrivateFiles.Open(Path.Combine(root, "metadata.key"), FileShare.None);
             var metadata = UnixFileMetadata.Read(file.SafeFileHandle);
             Assert.True(metadata.IsRegular);
             Assert.True(metadata.IsOwned);
@@ -92,7 +97,7 @@ public sealed class PrivateKeyFileTests
             Assert.Equal(384, metadata.Mode & 0xFFF);
             Assert.Equal((UnixFileMode)384, File.GetUnixFileMode(file.SafeFileHandle));
             using var directory = new Microsoft.Win32.SafeHandles.SafeFileHandle(
-                (IntPtr)open(root, 0x10000),
+                (IntPtr)open(root, OperatingSystem.IsMacOS() ? 0x100000 : 0x10000),
                 true
             );
             Assert.False(directory.IsInvalid);

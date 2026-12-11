@@ -39,7 +39,7 @@ internal sealed class LocalStore(string directory)
             {
                 return PrivateFiles.Open(path, FileShare.None);
             }
-            catch (IOException ex) when (IsLockContention(ex))
+            catch (IOException ex) when (IsLockContention(ex, OperatingSystem.IsMacOS()))
             {
                 if (wait.Elapsed >= TimeSpan.FromSeconds(20))
                     throw new LocalStorageException(StorageStage.LockTimeout);
@@ -55,9 +55,11 @@ internal sealed class LocalStore(string directory)
         }
     }
 
-    // .NET reports sharing violations as Win32 32/33 or Unix EAGAIN (11).
-    private static bool IsLockContention(IOException error) =>
-        error is not LocalStorageException && (error.HResult & 0xFFFF) is 11 or 32 or 33;
+    // .NET can report Win32 sharing violations or a raw Unix errno.
+    // EAGAIN/EWOULDBLOCK is 35 on Darwin, not Linux's 11.
+    internal static bool IsLockContention(IOException error, bool macOS) =>
+        error is not LocalStorageException
+        && ((error.HResult & 0xFFFF) is 32 or 33 || (error.HResult & 0xFFFF) == (macOS ? 35 : 11));
 
     // Call under the state lock, including the first time migrations are applied.
     internal async Task<LocalDatabase> OpenAsync(CancellationToken ct)

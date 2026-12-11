@@ -29,6 +29,20 @@ Linux arm64, macOS and Windows runtime coverage was unavailable locally; cross-p
 
 No real credentials, live Bosch calls, host installation, releases or device operations were used. Host acceptance still requires an isolated data/config root on `hermes-01` first, followed by separate existing-store compatibility verification without deleting or relocating state. The user must handle browser authorization/redirect input themselves; live calls, real-vault testing and installation require separate approval. File keys retain the weaker permission-based security model described in README.
 
+## macOS ARM64 CI follow-up
+
+The first post-fix `macos-15` run supplied runtime evidence missing from local Linux verification: two concurrency tests failed while acquiring the state lock, and the private-key lifecycle test rejected the newly created file. Windows was cancelled by matrix fail-fast, not demonstrated to fail.
+
+Two platform-specific corrections address these paths:
+
+- Darwin's `EAGAIN`/`EWOULDBLOCK` is **35**, versus **11** on Linux (`xnu/bsd/sys/errno.h`). Lock retry classification now recognizes the platform-specific value in addition to Win32 sharing violations. Synthetic classification tests cover both platforms, non-contention errors and typed validation failures; a portable real contention/release test exercises the retry loop on each runner.
+- On Apple ARM64, variadic arguments are passed on the stack. `openat` takes its creation mode as a variadic argument, so the former fixed four-argument P/Invoke incorrectly supplied `0600` in a register. A Darwin ARM64-only import now occupies the remaining argument registers so the mode reaches the first stack slot, following Apple's documented ARM64 ABI. Linux and Intel macOS retain the existing declaration. Exclusive/no-follow/nonblocking/close-on-exec flags and post-open metadata validation remain unchanged; permissions are not repaired after creation.
+- The metadata fixture now runs on macOS too and creates its file through managed APIs, independently of native key creation. The portable key lifecycle test also verifies that an intentionally unsafe mode is rejected without repair. CI matrix fail-fast is disabled so Windows can finish independently of macOS.
+
+Local Linux x64 baseline: **275 passed**. After this follow-up: `dotnet test -c Release --filter 'Category!=Live'` **287 passed**, no skips or build warnings; standalone publish and enhanced no-.NET smoke passed. Pinned CSharpier format/check on the four changed C# files and `git diff --check` passed. CodeHealth reviewed the two changed production files together: supported metrics, no syntax errors or duplication; the existing cohesive lock/security validation complexity warnings (6–9) are retained rather than metric-refactored. Tests and declarative workflow YAML are excluded from CodeHealth.
+
+**The corrected macOS paths still require a new CI run.** This Linux environment cannot execute Apple ARM64 code; the supplied failing CI run is not evidence that the correction passes there. Windows likewise needs its uncancelled result. No live authentication or installed binaries were used.
+
 ## Original headless implementation verification (historical, Linux x64)
 
 - Baseline: 228 non-live tests passed before implementation.

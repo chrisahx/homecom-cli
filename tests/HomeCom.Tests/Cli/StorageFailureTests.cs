@@ -43,6 +43,73 @@ public sealed class StorageFailureTests
         }
     }
 
+    [Theory]
+    [InlineData(11, false, true)]
+    [InlineData(35, true, true)]
+    [InlineData(11, true, false)]
+    [InlineData(35, false, false)]
+    [InlineData(32, true, true)]
+    [InlineData(33, false, true)]
+    [InlineData(unchecked((int)0x80070020), true, true)]
+    [InlineData(13, true, false)]
+    [InlineData(5, false, false)]
+    public void LockContentionUsesPlatformSpecificWouldBlockErrors(
+        int code,
+        bool macOS,
+        bool expected
+    )
+    {
+        Assert.Equal(
+            expected,
+            LocalStore.IsLockContention(new IOException("synthetic", code), macOS)
+        );
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TypedStorageValidationNeverCountsAsLockContention(bool macOS)
+    {
+        Assert.False(
+            LocalStore.IsLockContention(
+                new LocalStorageException(StorageStage.MetadataInspection),
+                macOS
+            )
+        );
+    }
+
+    [Fact]
+    public async Task ContendedLockCanBeAcquiredAfterTheHolderReleasesIt()
+    {
+        var root = Path.Combine(
+            TestDirectories.TemporaryRoot,
+            "homecom-contention-" + Guid.NewGuid()
+        );
+        try
+        {
+            var store = new LocalStore(root);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var held = await store.LockAsync(timeout.Token);
+            Task<FileStream> waiting;
+            try
+            {
+                waiting = new LocalStore(root).LockAsync(timeout.Token);
+                await Task.Delay(250, timeout.Token);
+                Assert.False(waiting.IsCompleted);
+            }
+            finally
+            {
+                await held.DisposeAsync();
+            }
+            await using var acquired = await waiting;
+            Assert.True(acquired.CanWrite);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [LinuxFact]
     public async Task DeterministicUnsafeLockFileFailsWithoutContentionRetry()
     {

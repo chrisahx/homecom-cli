@@ -54,7 +54,7 @@ internal static class PrivateKeyFile
         var flags = OperatingSystem.IsMacOS() ? 0x100 | 0x4 | 0x1000000 : 0x20000 | 0x800 | 0x80000; // NOFOLLOW | NONBLOCK | CLOEXEC
         if (create)
             flags |= OperatingSystem.IsMacOS() ? 0x200 | 0x800 | 2 : 0x40 | 0x80 | 2;
-        var fd = openat(parent.DangerousGetHandle().ToInt32(), name, flags, 384);
+        var fd = OpenKeyDescriptor(parent.DangerousGetHandle().ToInt32(), name, flags);
         if (fd >= 0)
             return new SafeFileHandle((IntPtr)fd, true);
         var error = Marshal.GetLastPInvokeError();
@@ -64,6 +64,11 @@ internal static class PrivateKeyFile
             throw Unsafe();
         throw new LocalStorageException(create ? StorageStage.KeyCreation : StorageStage.KeyRead);
     }
+
+    private static int OpenKeyDescriptor(int directory, string name, int flags) =>
+        OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+            ? OpenAtDarwinArm64(directory, name, flags, 0, 0, 0, 0, 0, 384)
+            : openat(directory, name, flags, 384);
 
     internal static void FlushDirectory(string directory)
     {
@@ -311,6 +316,24 @@ internal static class PrivateKeyFile
 
     [DllImport("libc", SetLastError = true)]
     private static extern int openat(int directory, string path, int flags, int mode);
+
+    // Apple ARM64 puts variadic arguments on the stack, unlike other supported
+    // ABIs. openat's mode is variadic: occupy x3-x7 so the ninth argument lands
+    // in the first stack slot. The ordinary four-argument import would pass mode
+    // in x3 and create a file with unrelated stack bytes as its permissions.
+    // https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms
+    [DllImport("libc", EntryPoint = "openat", SetLastError = true)]
+    private static extern int OpenAtDarwinArm64(
+        int directory,
+        string path,
+        int flags,
+        nint x3,
+        nint x4,
+        nint x5,
+        nint x6,
+        nint x7,
+        int mode
+    );
 
     [DllImport("libc", SetLastError = true)]
     private static extern int fsync(SafeFileHandle fd);
