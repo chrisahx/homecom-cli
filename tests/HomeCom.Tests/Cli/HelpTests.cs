@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HomeCom.Cli;
@@ -228,6 +229,64 @@ public sealed class HelpTests
             Assert.Equal(0, handler.Calls);
             Assert.Equal(0, native.Calls);
             Assert.Equal(0, environmentReads);
+            Assert.False(Directory.Exists(directory));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("energy --help")]
+    [InlineData("auth login --help")]
+    [InlineData("--version")]
+    public async Task JsonHelpAndVersionStayPlainInGitHubActions(string arguments)
+    {
+        // Use a child process so CI detection is tested without changing the environment
+        // of other concurrently running tests.
+        var directory = Path.Combine(
+            TestDirectories.TemporaryRoot,
+            "homecom-ci-help-" + Guid.NewGuid()
+        );
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(typeof(CliApplication).Assembly.Location);
+        foreach (var argument in arguments.Split(' '))
+            start.ArgumentList.Add(argument);
+        start.ArgumentList.Add("--json");
+        start.Environment["GITHUB_ACTIONS"] = "true";
+        start.Environment["HOMECOM_DATA_DIR"] = directory;
+        start.Environment.Remove("NO_COLOR");
+        try
+        {
+            using var process = Process.Start(start)!;
+            process.StandardInput.Close();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            finally
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal("", await stderr);
+            using var document = JsonDocument.Parse(await stdout);
+            var text = document.RootElement.GetProperty("data").GetProperty("text").GetString()!;
+            Assert.NotEmpty(text);
+            Assert.DoesNotContain('\u001b', text);
             Assert.False(Directory.Exists(directory));
         }
         finally

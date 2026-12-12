@@ -33,6 +33,9 @@ internal static class CliApplication
             new AnsiConsoleSettings
             {
                 Ansi = json ? AnsiSupport.No : AnsiSupport.Detect,
+                // CI enrichers can re-enable ANSI after the explicit setting above.
+                // JSON output must stay plain regardless of the host environment.
+                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = !json },
                 Interactive =
                     json || !interactive ? InteractionSupport.No : InteractionSupport.Detect,
                 Out = new AnsiConsoleOutput(json ? buffer : stdout),
