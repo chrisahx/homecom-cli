@@ -195,7 +195,8 @@ public sealed class HelpTests
                 // Parsing the entire stdout rejects additional documents or diagnostic text.
                 using var document = JsonDocument.Parse(help);
                 help = document.RootElement.GetProperty("data").GetProperty("text").GetString()!;
-                Assert.DoesNotContain("\u001b", help, StringComparison.Ordinal);
+                // Check the literal character, avoiding string-search handling of control characters.
+                Assert.DoesNotContain('\u001b', help);
             }
             else
             {
