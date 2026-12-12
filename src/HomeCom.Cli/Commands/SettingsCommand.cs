@@ -21,15 +21,19 @@ internal sealed class ConfigurationSettings : VerifiedReadSettings
     }
 
     [CommandOption("--section <SECTION>")]
-    [Description("all, heating, hot-water or heat-source (default: all).")]
+    [Description("Configuration section: all (default), heating, hot-water or heat-source.")]
     public string Section { get; init; } = "all";
 
     [CommandOption("--include-schedules")]
-    [Description("Read selected heating programs; JSON/details can reveal household routines.")]
+    [Description(
+        "Read only advertised selected heating programs; excluded by default. Not valid for hot-water or heat-source sections. JSON/details can reveal household routines; sanitize before sharing."
+    )]
     public bool IncludeSchedules { get; init; }
 
     [CommandOption("--details")]
-    [Description("Show constraints and already-requested switch points; does not fetch schedules.")]
+    [Description(
+        "Show provider constraints and already-requested switch points in human output; does not fetch schedules or change JSON output."
+    )]
     public bool Details { get; init; }
 }
 

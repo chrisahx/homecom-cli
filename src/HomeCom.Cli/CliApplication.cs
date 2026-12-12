@@ -104,51 +104,107 @@ internal static class CliApplication
                     .InformationalVersion.Split('+')[0]
             );
             config.ConfigureConsole(console);
+            config.SetHelpProvider(new HomeComHelpProvider(config.Settings));
+            config.AddExample("devices", "list");
+            config.AddExample("status", "--device", "<gateway-id>");
             config.PropagateExceptions();
             config.UseStrictParsing();
             config.AddBranch("auth", auth =>
             {
+                auth.SetDescription("Manage browser sign-in and local credentials.");
                 auth.AddCommand<Login>("login")
-                    .WithDescription("Browser PKCE login; never supply a password to this CLI.");
+                    .WithDescription(
+                        "Sign in through a browser; never supply a password to this CLI."
+                    )
+                    .WithExample("auth", "login")
+                    .WithExample("auth", "login", "--start", "--json")
+                    .WithExample("auth", "login", "--complete", "--json");
                 auth.AddCommand<Commands.Status>("status")
-                    .WithDescription("Show local authentication status without network requests.");
+                    .WithDescription(
+                        "Show local authentication status without network requests or exposing tokens."
+                    )
+                    .WithExample("auth", "status", "--json");
                 auth.AddCommand<Logout>("logout")
-                    .WithDescription("Clear local credentials; does not revoke remote tokens.");
+                    .WithDescription(
+                        "Clear local credentials and pending login; does not revoke remote tokens."
+                    )
+                    .WithExample("auth", "logout");
             });
             config.AddBranch("devices", devices =>
             {
-                devices.AddCommand<DeviceList>("list").WithDescription("List account gateways.");
+                devices.SetDescription("Find account gateways and inspect their details.");
+                devices
+                    .AddCommand<DeviceList>("list")
+                    .WithDescription(
+                        "List account gateways and their IDs for use with --device or 'devices get'."
+                    )
+                    .WithExample("devices", "list");
                 devices
                     .AddCommand<DeviceGet>("get")
-                    .WithDescription("Get an explicitly selected gateway.");
+                    .WithDescription("Show details for one gateway selected by its gateway ID.")
+                    .WithExample("devices", "get", "<gateway-id>");
             });
             config
                 .AddCommand<EnergyCommand>("energy")
-                .WithDescription(
-                    "Recorded energy: select --date, --month, --year or --lifetime; explicit --device required."
-                );
+                .WithDescription("Read recorded energy for one gateway and a selected period.")
+                .WithExample(
+                    "energy",
+                    "--date",
+                    "yesterday",
+                    "--timezone",
+                    "Europe/Stockholm",
+                    "--device",
+                    "<gateway-id>"
+                )
+                .WithExample("energy", "--month", "2026-12", "--device", "<gateway-id>")
+                .WithExample("energy", "--year", "2026", "--device", "<gateway-id>")
+                .WithExample("energy", "--lifetime", "--device", "<gateway-id>");
             config
                 .AddCommand<SettingsCommand>("settings")
                 .WithDescription(
-                    "Partial readable configuration; --include-schedules may reveal household routines in JSON/details."
+                    "Read partial configuration without changing settings; schedules excluded by default."
+                )
+                .WithExample("settings", "--device", "<gateway-id>")
+                .WithExample(
+                    "settings",
+                    "--section",
+                    "heating",
+                    "--include-schedules",
+                    "--details",
+                    "--device",
+                    "<gateway-id>"
                 );
             config
                 .AddCommand<CircuitsCommand>("circuits")
-                .WithDescription("Discover heating and DHW circuits.");
+                .WithDescription(
+                    "Discover heating and domestic hot-water circuits for one gateway."
+                )
+                .WithExample("circuits", "--device", "<gateway-id>");
             config
                 .AddCommand<SnapshotCommand>("status")
-                .WithDescription("Current system and discovered circuit readings.");
+                .WithDescription(
+                    "Read current system and discovered circuit readings, including partial availability."
+                )
+                .WithExample("status", "--device", "<gateway-id>");
             config
                 .AddCommand<InfoCommand>("info")
                 .WithDescription(
-                    "Explicit installation info; may contain installation identifiers."
-                );
+                    "Read installation information; output may contain installation identifiers."
+                )
+                .WithExample("info", "--device", "<gateway-id>");
             config
                 .AddCommand<ResourcesCommand>("resources")
-                .WithDescription("Source-backed catalogue; --probe performs bounded live reads.");
+                .WithDescription(
+                    "Show an offline resource catalogue; use --probe for bounded live reads."
+                )
+                .WithExample("resources", "--device", "<gateway-id>")
+                .WithExample("resources", "--probe", "--device", "<gateway-id>");
             config
                 .AddCommand<ResourceGet>("get")
-                .WithDescription("Read a validated resource suffix on an explicit gateway.");
+                .WithDescription(
+                    "Read one diagnostic resource on an explicitly selected gateway using GET only."
+                )
+                .WithExample("get", "/system/info", "--device", "<gateway-id>");
         });
     }
 

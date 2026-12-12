@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using HomeCom.Cli.Output;
 using HomeCom.Core;
 using Spectre.Console;
@@ -8,6 +9,9 @@ namespace HomeCom.Cli.Commands;
 internal class VerifiedReadSettings : Settings
 {
     [CommandOption("--device <GATEWAY-ID>")]
+    [Description(
+        "Required gateway ID from 'homecom devices list'. No default gateway, even when only one exists."
+    )]
     public string? Device { get; init; }
 
     internal string RequiredDevice() =>
@@ -21,33 +25,60 @@ internal class VerifiedReadSettings : Settings
 internal sealed class EnergySettings : VerifiedReadSettings
 {
     [CommandOption("--date <DATE>")]
+    [Description(
+        "Day as YYYY-MM-DD, today or yesterday. Relative values require --timezone or HOMECOM_TIME_ZONE."
+    )]
     public string? Date { get; init; }
 
     [CommandOption("--month <MONTH>")]
+    [Description(
+        "Month as YYYY-MM, today (current month) or yesterday (month containing yesterday). Relative values require a timezone."
+    )]
     public string? Month { get; init; }
 
     [CommandOption("--year <YEAR>")]
+    [Description(
+        "Year as YYYY, today (current year) or yesterday (year containing yesterday). Relative values require a timezone."
+    )]
     public string? Year { get; init; }
 
     [CommandOption("--lifetime")]
+    [Description(
+        "Read lifetime counters with unknown reset history. Cannot combine with --timezone or --resolution."
+    )]
     public bool Lifetime { get; init; }
 
     [CommandOption("--timezone <IANA-ZONE>")]
+    [Description(
+        "Calendar basis, e.g. Europe/Stockholm; overrides HOMECOM_TIME_ZONE. Required for relative periods if the environment is unset; optional for absolute periods. Not a verified device timezone."
+    )]
     public string? Timezone { get; init; }
 
     [CommandOption("--resolution <RESOLUTION>")]
+    [Description(
+        "For --date only: auto (default), hourly or daily. Auto tries hourly readings with a bounded daily fallback for missing older data, not permission/rate failures."
+    )]
     public string? Resolution { get; init; }
 
     [CommandOption("--domain <DOMAIN>")]
+    [Description(
+        "Energy category: all (default), total, heating or hot-water. Produced heat and recorded electricity remain separate."
+    )]
     public string Domain { get; init; } = "all";
 
     [CommandOption("--details")]
+    [Description(
+        "Show individual energy buckets in human output. Does not change requests or JSON output."
+    )]
     public bool Details { get; init; }
 }
 
 internal sealed class ProbeSettings : VerifiedReadSettings
 {
     [CommandOption("--probe")]
+    [Description(
+        "Perform bounded live reads of catalogue resources, discovered circuits and a current UTC-month recording sample. Without this flag, no network requests or availability checks are made."
+    )]
     public bool Probe { get; init; }
 }
 

@@ -19,7 +19,13 @@ Run from source with `dotnet run --project src/HomeCom.Cli -- <arguments>`. The 
 
 ## CLI
 
+Use `homecom --help` to discover commands, `homecom auth --help` or `homecom devices --help` to explore a group, and `homecom <command> --help` for arguments, options, examples and safety notes. Start with `homecom devices list`, then use a returned gateway ID in place of `<gateway-id>` below; gateway-scoped reads never select a default device. All cloud operations are read-only; authentication commands manage local credentials.
+
+`--json` is available on every command, including help and version, before or after command options (but before `--`). For example, `homecom energy --help --json` returns help text in `data.text` within the normal JSON envelope, without prompting or contacting Bosch.
+
 ```text
+homecom --help
+homecom energy --help
 homecom --version
 homecom auth login
 homecom auth login --start --json
